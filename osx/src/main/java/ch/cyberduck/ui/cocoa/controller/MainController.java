@@ -1132,33 +1132,7 @@ public class MainController extends BundleController implements NSApplication.De
 
     public NSUInteger applicationShouldTerminateAfterDonationPrompt(final NSApplication app) {
         log.debug("applicationShouldTerminateAfterDonationPrompt");
-        if(!displayDonationPrompt) {
-            // Already displayed
-            return NSApplication.NSTerminateNow;
-        }
-        final License key = LicenseFactory.find();
-        if(!key.verify()) {
-            final String lastversion = preferences.getProperty("donate.reminder");
-            if(NSBundle.mainBundle().infoDictionary().objectForKey("CFBundleShortVersionString").toString().equals(lastversion)) {
-                // Do not display if same version is installed
-                return NSApplication.NSTerminateNow;
-            }
-            // Display after upgrade
-            final Calendar nextreminder = Calendar.getInstance();
-            nextreminder.setTimeInMillis(preferences.getLong("donate.reminder.date"));
-            // Display prompt every n days
-            nextreminder.add(Calendar.DAY_OF_YEAR, preferences.getInteger("donate.reminder.interval"));
-            log.debug("Next reminder {}", nextreminder.getTime().toString());
-            if(nextreminder.getTime().after(new Date(System.currentTimeMillis()))) {
-                // Do not display if shown in the reminder interval
-                return NSApplication.NSTerminateNow;
-            }
-            // Make sure prompt is not loaded twice upon next quit event
-            displayDonationPrompt = false;
-            this.alert(new DonateAlertController(app));
-            // Delay application termination. Dismissing the donation dialog will reply to quit.
-            return NSApplication.NSTerminateLater;
-        }
+        // Donation reminder prompt intentionally removed in this build.
         return NSApplication.NSTerminateNow;
     }
 

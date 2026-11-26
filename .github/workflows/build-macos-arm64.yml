@@ -1,0 +1,66 @@
+name: Build macOS
+
+on:
+  push:
+    branches:
+      - fix/no-donation-prompt
+    paths:
+      - '.github/workflows/build-macos-arm64.yml'
+      - 'osx/**'
+      - 'core/**'
+      - 'binding/**'
+      - 'defaults/**'
+      - 'i18n/**'
+      - 'profiles/**'
+      - 'pom.xml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '25'
+          cache: maven
+      - name: Build Cyberduck.app
+        env:
+          SKIP_SIGN: 'true'
+          SKIP_NOTARIZE: 'true'
+          JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=${{ runner.temp }}
+        run: >-
+          mvn --batch-mode --no-transfer-progress verify
+          -DskipTests -DskipITs -P'!local'
+          --also-make --projects i18n,profiles,osx
+      - name: Package ZIP and DMG
+        run: |
+          set -euo pipefail
+          VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" osx/target/Cyberduck.app/Contents/Info.plist)
+          REVISION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" osx/target/Cyberduck.app/Contents/Info.plist)
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "REVISION=$REVISION" >> "$GITHUB_ENV"
+          mkdir -p dist
+          ditto -c -k --sequesterRsrc --keepParent osx/target/Cyberduck.app \
+            "dist/Cyberduck-${VERSION}.${REVISION}-macos-universal.zip"
+          hdiutil create -volname "Cyberduck ${VERSION}" -srcfolder osx/target/Cyberduck.app \
+            -ov -format UDZO "dist/Cyberduck-${VERSION}.${REVISION}-macos-universal.dmg"
+          shasum -a 256 dist/* | tee dist/SHA256SUMS.txt
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cyberduck-macos-universal
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
